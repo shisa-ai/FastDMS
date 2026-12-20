@@ -1227,18 +1227,30 @@ class CompactKVManager:
                             current_positions,
                             sync_stats=sync_stats,
                         )
-                    return self._apply_dms_evictions_triton(
-                        seqs,
-                        current_positions,
-                        window_size=window_size,
-                        sync_stats=sync_stats,
-                    )
-                return self._apply_dms_evictions_triton_incremental(
-                    seqs,
-                    current_positions,
-                    window_size=window_size,
-                    sync_stats=sync_stats,
-                )
+                    # The full expiry kernel materializes [capacity, head_dim].
+                    # Large contexts exceed Triton's 1M-element tensor limit;
+                    # retain the same expiry schedule but use the PyTorch path.
+                    capacity = max(state.max_capacity_per_lh for state in states)
+                    block_s = 1 << (capacity - 1).bit_length()
+                    block_d = 1 << (self.head_dim - 1).bit_length()
+                    if block_s * block_d <= 1048576:
+                        return self._apply_dms_evictions_triton(
+                            seqs,
+                            current_positions,
+                            window_size=window_size,
+                            sync_stats=sync_stats,
+                        )
+                else:
+                    capacity = max(state.max_capacity_per_lh for state in states)
+                    block_s = 1 << (capacity - 1).bit_length()
+                    block_d = 1 << (self.head_dim - 1).bit_length()
+                    if block_s * block_d <= 1048576:
+                        return self._apply_dms_evictions_triton_incremental(
+                            seqs,
+                            current_positions,
+                            window_size=window_size,
+                            sync_stats=sync_stats,
+                        )
         # Legacy single-tensor path:
         if not self.per_layer_storage:
             if compact_k is None:

@@ -1295,6 +1295,31 @@ def test_compact_decode_attention_splitk_matches_default():
     assert torch.allclose(splitk_out.cpu(), default_out.cpu(), atol=1e-4, rtol=1e-4)
 
 
+def test_dms_expiry_oversized_kernel_falls_back(monkeypatch):
+    if not torch.cuda.is_available():
+        return
+    for dtype in (torch.bfloat16, torch.float8_e4m3fn):
+        reference, ref_seqs = _build_cuda_expiry_case(dtype)
+        actual, seqs = _build_cuda_expiry_case(dtype)
+        # Trigger the dispatch limit without allocating an oversized fixture.
+        # The PyTorch path obtains dimensions directly from storage tensors.
+        actual.head_dim = 1 << 20
+        for manager in (reference, actual):
+            state = next(iter(manager.seq_states.values()))
+            state.dms_initial_expiry_done = True
+            state.last_dms_expiry_position = 7
+        monkeypatch.setenv('FASTDMS_DMS_EXPIRY_TRITON', '0')
+        expected = reference.apply_dms_evictions(ref_seqs, [8], window_size=3)
+        monkeypatch.setenv('FASTDMS_DMS_EXPIRY_TRITON', '1')
+        monkeypatch.setenv('FASTDMS_DMS_EXPIRY_INTERVAL', '8')
+        def forbidden(*args, **kwargs):
+            raise AssertionError('Oversized Triton expiry must not run')
+        monkeypatch.setattr(actual, '_apply_dms_evictions_triton', forbidden)
+        got = actual.apply_dms_evictions(seqs, [8], window_size=3)
+        assert got == expected
+        _assert_cuda_expiry_managers_equal(reference, actual)
+
+
 def test_dms_expiry_triton_matches_python_for_non_power_of_two_capacity():
     if not torch.cuda.is_available():
         return

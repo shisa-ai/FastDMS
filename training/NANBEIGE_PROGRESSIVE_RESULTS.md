@@ -10,7 +10,9 @@ other refresh epochs.
 
 Fresh activations were deleted after each successful epoch, after preserving
 source selections, shard hashes, metrics and checkpoints. Original replay
-captures remain. Fresh source token files and provenance remain under
+captures were pruned after the continuation; their manifests and hashes remain
+under `artifacts/nanbeige-real64/labels/` and can be regenerated with
+`training/capture_real_sidecar.py`. Fresh source token files and provenance remain under
 `artifacts/nanbeige-progressive/epoch-*/`. The continuation began with weights
 from epoch10 and fresh optimizer state; subsequent refresh epochs carried
 optimizer state forward. Each epoch's export was calibrated on that epoch's

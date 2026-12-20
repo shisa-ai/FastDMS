@@ -92,3 +92,7 @@ python -m training.train_captured_sidecar \
   --labels artifacts/nanbeige-real/labels --output artifacts/nanbeige-real/training \
   --model /path/to/primitive-ai-FP8-snapshot --epochs 20
 ```
+
+Capture label shards are intermediate data and were pruned after training; the
+capture manifests remain under `artifacts/nanbeige-real/labels/` and
+`artifacts/nanbeige-real64/labels/`. Re-run capture to regenerate the shards.
